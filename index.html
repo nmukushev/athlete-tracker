@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Атлет Про</title>
+    <style>
+        :root {
+            --primary: #4CAF50;
+            --bg: #121212;
+            --card: #1e1e1e;
+            --text: #e0e0e0;
+            --accent: #ff9800;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            padding: 15px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .container { width: 100%; max-width: 450px; }
+
+        .header {
+            background: linear-gradient(145deg, #222, #111);
+            padding: 25px 20px;
+            border-radius: 25px;
+            text-align: center;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            margin-bottom: 25px;
+            border: 1px solid #333;
+        }
+
+        .lvl-badge {
+            font-size: 1.5rem;
+            color: var(--accent);
+            font-weight: 900;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .habit-card {
+            background: var(--card);
+            margin-bottom: 15px;
+            padding: 20px;
+            border-radius: 20px;
+            border-left: 6px solid var(--primary);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+
+        .progress-container {
+            background: #333;
+            height: 14px;
+            border-radius: 7px;
+            margin: 12px 0;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            background: linear-gradient(90deg, var(--primary), #8bc34a);
+            height: 100%;
+            width: 0%;
+            transition: width 0.6s cubic-bezier(0.17, 0.67, 0.83, 0.67);
+        }
+
+        .controls { display: flex; gap: 10px; margin-top: 15px; }
+
+        button {
+            flex: 1;
+            background: #333;
+            color: white;
+            border: none;
+            padding: 14px 5px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.3s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button:active { transform: scale(0.95); }
+        button.done { background: var(--primary); box-shadow: 0 0 10px rgba(76, 175, 80, 0.4); }
+
+        .steps-input-group { display: flex; gap: 10px; margin-top: 12px; }
+        input {
+            flex: 1;
+            background: #252525;
+            border: 1px solid #444;
+            color: white;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 1rem;
+        }
+
+        .total-stats {
+            background: #1a1a1a;
+            padding: 20px;
+            border-radius: 20px;
+            margin-top: 25px;
+            margin-bottom: 50px;
+            border: 1px solid #333;
+        }
+
+        .total-stats h3 { margin-top: 0; color: var(--accent); text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-line { display: flex; justify-content: space-between; margin-bottom: 8px; border-bottom: 1px solid #2a2a2a; padding-bottom: 5px; }
+        .stat-line b { color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <span class="lvl-badge">УРОВЕНЬ <span id="lvl">1</span></span>
+        <div style="font-size: 0.9rem; color: #aaa;">
+            XP: <span id="xp">0</span> / <span id="next-lvl-xp">1000</span>
+        </div>
+        <div class="progress-container" style="height: 6px; margin-top: 10px;">
+            <div id="lvl-progress" class="progress-bar" style="background: var(--accent);"></div>
+        </div>
+    </div>
+
+    <div id="habits-root"></div>
+
+    <div class="total-stats">
+        <h3>🏆 Зал Славы</h3>
+        <div class="stat-line"><span>Всего шагов:</span> <b id="total-steps">0</b></div>
+        <div class="stat-line"><span>Отжимания:</span> <b id="total-pushups">0</b></div>
+        <div class="stat-line"><span>Подтягивания:</span> <b id="total-pullups">0</b></div>
+        <div class="stat-line"><span>Приседания:</span> <b id="total-squats">0</b></div>
+    </div>
+</div>
+
+<script>
+    const CONFIG = {
+        steps: { name: "👟 Шаги (цель 10к)", goal: 10000, xpStep: 100 },
+        pushups: { name: "💪 Отжимания (3х30)", goal: 3, perSet: 30, xp: 50 },
+        pullups: { name: "🧗 Подтягивания (3х10)", goal: 3, perSet: 10, xp: 70 },
+        squats: { name: "🦵 Приседания (3х30)", goal: 3, perSet: 30, xp: 40 }
+    };
+
+    let state = JSON.parse(localStorage.getItem('athleteDataV3')) || {
+        lastDate: new Date().toLocaleDateString(),
+        xp: 0,
+        daily: { steps: 0, pushups: [false, false, false], pullups: [false, false, false], squats: [false, false, false] },
+        total: { steps: 0, pushups: 0, pullups: 0, squats: 0 }
+    };
+
+    function checkNewDay() {
+        const today = new Date().toLocaleDateString();
+        if (state.lastDate !== today) {
+            state.daily = { steps: 0, pushups: [false, false, false], pullups: [false, false, false], squats: [false, false, false] };
+            state.lastDate = today;
+            save();
+        }
+    }
+
+    function addSteps() {
+        const input = document.getElementById('in-steps');
+        const val = parseInt(input.value) || 0;
+        if (val <= 0) return;
+        state.daily.steps = Math.min(state.daily.steps + val, CONFIG.steps.goal);
+        state.total.steps += val;
+        state.xp += Math.floor(val / CONFIG.steps.xpStep);
+        input.value = '';
+        save();
+    }
+
+    function toggleExercise(type, idx) {
+        const isDone = !state.daily[type][idx];
+        state.daily[type][idx] = isDone;
+        const amount = CONFIG[type].perSet;
+        if (isDone) {
+            state.total[type] += amount;
+            state.xp += CONFIG[type].xp;
+        } else {
+            state.total[type] = Math.max(0, state.total[type] - amount);
+            state.xp = Math.max(0, state.xp - CONFIG[type].xp);
+        }
+        save();
+    }
+
+    function save() {
+        localStorage.setItem('athleteDataV3', JSON.stringify(state));
+        render();
+    }
+
+    function render() {
+        const lvl = Math.floor(state.xp / 1000) + 1;
+        const currentLvlXP = state.xp % 1000;
+        document.getElementById('lvl').innerText = lvl;
+        document.getElementById('xp').innerText = state.xp;
+        document.getElementById('next-lvl-xp').innerText = lvl * 1000;
+        document.getElementById('lvl-progress').style.width = (currentLvlXP / 10) + '%';
+
+        let html = `
+            <div class="habit-card">
+                <div style="display:flex; justify-content:space-between; font-weight:bold;">
+                    <span>${CONFIG.steps.name}</span>
+                    <span>${state.daily.steps.toLocaleString()}</span>
+                </div>
+                <div class="progress-container"><div class="progress-bar" style="width:${(state.daily.steps / CONFIG.steps.goal) * 100}%"></div></div>
+                <div class="steps-input-group">
+                    <input type="number" id="in-steps" inputmode="numeric" placeholder="+ шаги">
+                    <button onclick="addSteps()" style="flex:0.4; background:var(--primary)">ОК</button>
+                </div>
+            </div>
+        `;
+
+        ['pushups', 'pullups', 'squats'].forEach(type => {
+            const doneCount = state.daily[type].filter(v => v).length;
+            html += `
+                <div class="habit-card">
+                    <div style="display:flex; justify-content:space-between; font-weight:bold;">
+                        <span>${CONFIG[type].name}</span>
+                        <span>${doneCount}/3</span>
+                    </div>
+                    <div class="progress-container"><div class="progress-bar" style="width:${(doneCount / 3) * 100}%"></div></div>
+                    <div class="controls">
+                        ${state.daily[type].map((done, i) => `
+                            <button class="${done ? 'done' : ''}" onclick="toggleExercise('${type}', ${i})">СЕТ ${i+1}</button>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        });
+
+        document.getElementById('habits-root').innerHTML = html;
+        document.getElementById('total-steps').innerText = state.total.steps.toLocaleString();
+        document.getElementById('total-pushups').innerText = state.total.pushups;
+        document.getElementById('total-pullups').innerText = state.total.pullups;
+        document.getElementById('total-squats').innerText = state.total.squats;
+    }
+
+    checkNewDay();
+    render();
+</script>
+
+</body>
+</html>
